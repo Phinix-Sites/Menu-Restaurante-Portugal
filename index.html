@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Menu Dinâmico — O Palheiro</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@glidejs/glide/dist/css/glide.core.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/@glidejs/glide/dist/glide.min.js" defer></script>
+  <script src="https://unpkg.com/feather-icons"></script>
+  <style>
+    .glass { background: rgba(255,255,255,0.6); backdrop-filter: blur(6px); }
+    .item-card { transform: translateZ(0); will-change: transform, opacity; }
+    .skeleton { background: linear-gradient(90deg, #f3f4f6 25%, #e5e7eb 50%, #f3f4f6 75%); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+    @keyframes shimmer { 0% { background-position: 200% 0 } 100% { background-position: -200% 0 } }
+  </style>
+</head>
+<body class="bg-stone-50 text-stone-800">
+  <div class="max-w-7xl mx-auto p-6" x-data="menuApp()">
+    <header class="flex items-center justify-between mb-8">
+      <div class="flex items-center gap-4">
+        <div class="w-14 h-14 rounded-2xl bg-amber-900 text-white flex items-center justify-center text-2xl font-bold">P</div>
+        <div>
+          <h1 class="text-2xl font-extrabold">Casa Portuguesa — Ementa</h1>
+          <p class="text-sm text-stone-500">Autêntico, rústico e saboroso</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-4">
+        <div class="hidden md:flex items-center gap-2 bg-white rounded-full p-2 shadow-sm">
+          <input x-model="search" @input.debounce.200="filter" class="w-56 px-3 py-2 outline-none text-sm" placeholder="Procurar prato, ingrediente...">
+          <button @click="toggleView()" class="p-2 rounded-full hover:bg-stone-100" title="Alternar vista">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-amber-900" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+        </div>
+
+        <button @click="openCart = true" class="relative inline-flex items-center gap-2 px-4 py-2 bg-amber-900 text-white rounded-lg shadow hover:scale-105 transition-transform">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 3h2l.4 2M7 13h10l4-8H5.4"/></svg>
+          <span class="text-sm font-medium">Pedido</span>
+          <span x-text="cart.length" class="ml-2 inline-flex items-center justify-center w-6 h-6 rounded-full bg-white text-amber-900 text-xs font-bold"></span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Hero / Carousel -->
+    <section class="mb-8">
+      <div class="glide" x-init="initGlide()">
+        <div class="glide__track" data-glide-el="track">
+          <ul class="glide__slides rounded-xl overflow-hidden shadow-lg">
+            <template x-for="(img, idx) in heroImages" :key="idx">
+              <li class="glide__slide h-56 md:h-80 relative">
+                <img :src="img" alt="hero" class="w-full h-full object-cover brightness-90">
+                <div class="absolute inset-0 flex items-end p-6">
+                  <div class="bg-gradient-to-t from-black/50 to-transparent text-white rounded-lg p-4 w-full glass">
+                    <div class="flex justify-between items-center">
+                      <div>
+                        <h2 class="text-xl md:text-2xl font-bold" x-text="heroTitles[idx]"></h2>
+                        <p class="text-sm text-amber-100/90" x-text="heroSub[idx]"></p>
+                      </div>
+                      <button @click="openGallery(idx)" class="px-3 py-2 bg-amber-900 rounded-md hover:scale-105">Ver fotos</button>
+                    </div>
+                  </div>
+                </div>
+              </li>
+            </template>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Controls / Filters -->
+    <section class="flex flex-col md:flex-row gap-4 mb-6">
+      <div class="flex gap-2 items-center">
+        <label class="text-sm text-stone-600">Categorias:</label>
+        <select x-model="category" @change="filter" class="px-3 py-2 rounded-lg bg-white shadow-sm">
+          <template x-for="c in categories" :key="c"><option x-text="c"></option></template>
+        </select>
+      </div>
+
+      <div class="flex gap-3 ml-auto">
+        <button @click="sortBy('popular')" :class="sort=='popular' ? 'bg-amber-900 text-white' : 'bg-white'" class="px-3 py-2 rounded-lg shadow">Mais populares</button>
+        <button @click="sortBy('price_asc')" :class="sort=='price_asc' ? 'bg-amber-900 text-white' : 'bg-white'" class="px-3 py-2 rounded-lg shadow">Preço ↑</button>
+        <button @click="sortBy('price_desc')" :class="sort=='price_desc' ? 'bg-amber-900 text-white' : 'bg-white'" class="px-3 py-2 rounded-lg shadow">Preço ↓</button>
+      </div>
+    </section>
+
+    <!-- Grid menu -->
+    <main class="grid md:grid-cols-3 gap-6">
+      <section class="md:col-span-2 space-y-6">
+        <template x-if="view=='list'">
+          <div class="space-y-4">
+            <template x-for="item in filtered" :key="item.id">
+              <article class="bg-white rounded-xl shadow-sm overflow-hidden item-card transition transform hover:-translate-y-1 hover:shadow-lg" x-data="{}">
+                <div class="flex gap-4 p-4 md:p-6">
+                  <img :src="item.photo" :alt="item.name" class="w-28 h-28 md:w-32 md:h-32 rounded-lg object-cover cursor-pointer" @click="openModal(item)">
+                  <div class="flex-1">
+                    <div class="flex justify-between items-start">
+                      <div>
+                        <h3 class="text-lg font-semibold" x-text="item.name"></h3>
+                        <p class="text-sm text-stone-500 mt-1" x-text="item.desc"></p>
+                        <div class="mt-3 flex gap-2">
+                          <span class="text-xs px-2 py-1 rounded-full border text-stone-500" x-text="item.tag"></span>
+                          <span class="text-xs px-2 py-1 rounded-full border text-stone-500" x-text="item.time"></span>
+                        </div>
+                      </div>
+                      <div class="text-right">
+                        <div class="text-amber-900 font-semibold text-lg" x-text="formatPrice(item.price)"></div>
+                        <div class="mt-3 flex flex-col gap-2">
+                          <button @click.prevent="addToCart(item,$event)" class="px-3 py-2 bg-amber-900 text-white rounded-lg text-sm shadow hover:scale-105 transform">Adicionar</button>
+                          <button @click="toggleFav(item)" class="px-3 py-2 bg-white border rounded-lg text-sm"> <span x-text="item.fav ? 'Favorito' : '♥ Favoritar'"></span></button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            </template>
+          </div>
+        </template>
+
+        <template x-if="view=='cards'">
+          <div class="grid sm:grid-cols-2 gap-6">
+            <template x-for="item in filtered" :key="item.id">
+              <div class="bg-white rounded-xl p-4 shadow-sm item-card hover:shadow-lg transition transform hover:-translate-y-1">
+                <div class="relative">
+                  <img :src="item.photo" :alt="item.name" class="w-full h-40 object-cover rounded-lg cursor-pointer" @click="openModal(item)">
+                  <div class="absolute top-3 right-3">
+                    <button @click="toggleFav(item)" class="bg-white/80 p-2 rounded-full shadow"> <template x-if="!item.fav"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-amber-900" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 016.364 0L12 7.636l1.318-1.318a4.5 4.5 0 116.364 6.364L12 21.682 4.318 12.682a4.5 4.5 0 010-6.364z"/></svg></template>
+                    <template x-if="item.fav"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-red-500" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 6 4 4 6.5 4c1.74 0 3.41.81 4.5 2.09C12.09 4.81 13.76 4 15.5 4 18 4 20 6 20 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg></template>
+                    </button>
+                  </div>
+                </div>
+                <div class="mt-4 flex justify-between items-start">
+                  <div>
+                    <h4 class="font-semibold" x-text="item.name"></h4>
+                    <p class="text-sm text-stone-500" x-text="item.desc"></p>
+                  </div>
+                  <div class="text-right">
+                    <div class="text-amber-900 font-semibold" x-text="formatPrice(item.price)"></div>
+                    <button @click="addToCart(item,$event)" class="mt-3 px-3 py-1 bg-amber-900 text-white rounded-md text-sm">Adicionar</button>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </div>
+        </template>
+      </section>
+
+      <!-- Sidebar: categorias + destaques -->
+      <aside class="space-y-6">
+        <div class="bg-white rounded-xl p-4 shadow-sm">
+          <h3 class="font-bold mb-3">Destaques</h3>
+          <template x-for="d of highlights" :key="d.id">
+            <div class="flex gap-3 items-center py-2 border-b last:border-b-0">
+              <img :src="d.photo" class="w-14 h-14 rounded-lg object-cover" alt="">
+              <div class="flex-1">
+                <div class="flex justify-between items-start">
+                  <div>
+                    <p class="text-sm font-semibold" x-text="d.name"></p>
+                    <p class="text-xs text-stone-500" x-text="d.time"></p>
+                  </div>
+                  <div class="text-amber-900 font-semibold" x-text="formatPrice(d.price)"></div>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <div class="bg-white rounded-xl p-4 shadow-sm">
+          <h3 class="font-bold mb-3">Categorias</h3>
+          <div class="flex flex-wrap gap-2">
+            <template x-for="c in categories" :key="c">
+              <button @click="category=c; filter()" :class="category==c ? 'bg-amber-900 text-white' : 'bg-white'" class="px-3 py-1 rounded-full border text-sm"> <span x-text="c"></span></button>
+            </template>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl p-4 shadow-sm">
+          <h3 class="font-bold mb-3">Reservar mesa</h3>
+          <p class="text-sm text-stone-500">Reserve online e ganhe entrada grátis.</p>
+          <button class="mt-3 w-full px-4 py-2 bg-amber-900 text-white rounded-lg">Reservar</button>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Modals and cart drawer -->
+    <!-- Item modal -->
+    <div x-show="modalOpen" x-transition.opacity class="fixed inset-0 bg-black/50 flex items-center justify-center z-40">
+      <div @click.outside="modalOpen=false" x-transition class="bg-white rounded-xl shadow-2xl w-11/12 md:w-2/3 p-4 md:p-6">
+        <div class="flex gap-4">
+          <img :src="modalItem.photo" class="w-48 h-48 object-cover rounded-lg" alt="">
+          <div class="flex-1">
+            <div class="flex justify-between items-start">
+              <div>
+                <h3 class="text-2xl font-bold" x-text="modalItem.name"></h3>
+                <p class="text-stone-500 mt-2" x-text="modalItem.desc"></p>
+                <div class="mt-3 flex gap-2 text-sm">
+                  <span class="px-2 py-1 rounded-full border" x-text="modalItem.tag"></span>
+                  <span class="px-2 py-1 rounded-full border" x-text="modalItem.time"></span>
+                </div>
+              </div>
+              <div class="text-amber-900 font-semibold text-2xl" x-text="formatPrice(modalItem.price)"></div>
+            </div>
+
+            <div class="mt-6 flex gap-3">
+              <button @click="addToCart(modalItem)" class="px-4 py-2 bg-amber-900 text-white rounded-lg">Adicionar ao pedido</button>
+              <button @click="modalOpen=false" class="px-4 py-2 bg-white border rounded-lg">Fechar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cart drawer -->
+    <div x-show="openCart" x-transition class="fixed right-0 top-0 h-full w-full md:w-96 bg-white shadow-2xl z-50">
+      <div class="p-4 flex justify-between items-center border-b">
+        <h3 class="font-bold">Seu Pedido (<span x-text="cart.length"></span>)</h3>
+        <button @click="openCart=false" class="p-2">Fechar</button>
+      </div>
+      <div class="p-4 space-y-4 overflow-auto h-[calc(100%-160px)]">
+        <template x-for="(c, idx) in cart" :key="c.id">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <img :src="c.photo" class="w-14 h-14 rounded-lg object-cover" alt="">
+              <div>
+                <p class="font-semibold" x-text="c.name"></p>
+                <p class="text-sm text-stone-500">Qtd: <input type="number" min="1" x-model.number="c.qty" @input="updateTotals" class="w-16 text-sm px-2 py-1 border rounded"/></p>
+              </div>
+            </div>
+            <div class="text-right">
+              <div class="font-semibold" x-text="formatPrice(c.price * c.qty)"></div>
+              <button @click="removeFromCart(idx)" class="text-sm text-red-500 mt-2">Remover</button>
+            </div>
+          </div>
+        </template>
+      </div>
+      <div class="p-4 border-t">
+        <div class="flex justify-between items-center mb-4">
+          <div class="text-sm text-stone-500">Subtotal</div>
+          <div class="font-bold text-lg" x-text="formatPrice(subtotal)"></div>
+        </div>
+        <button class="w-full px-4 py-3 bg-amber-900 text-white rounded-lg">Finalizar pedido — <span x-text="formatPrice(subtotal)"></span></button>
+      </div>
+    </div>
+
+    <!-- Photo gallery viewer (simple) -->
+    <div x-show="galleryOpen" x-transition.opacity class="fixed inset-0 bg-black/80 z-50 flex items-center justify-center">
+      <div class="w-11/12 md:w-3/4">
+        <div class="bg-white rounded-lg p-4">
+          <div class="flex justify-between items-center mb-3">
+            <h4 class="font-bold" x-text="heroTitles[currentHero]"></h4>
+            <button @click="galleryOpen=false">Fechar</button>
+          </div>
+          <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+            <template x-for="(img,i) in heroImages" :key="i">
+              <img :src="img" class="w-full h-40 object-cover rounded cursor-pointer" @click="openModal({photo:img,name:heroTitles[i],desc:heroSub[i],price:0,tag:'Galeria',time:''})">
+            </template>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    function menuApp(){
+      return {
+        search: '',
+        view: 'list',
+        category: 'Todos',
+        sort: 'popular',
+        modalOpen: false,
+        modalItem: {},
+        openCart: false,
+        cart: [],
+        subtotal: 0,
+        galleryOpen: false,
+        currentHero: 0,
+        heroImages: [
+          'https://images.unsplash.com/photo-1546069901-eacef0df6022?auto=format&fit=crop&w=1400&q=60',
+          'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=1400&q=60',
+          'https://images.unsplash.com/photo-1504754524776-8f4f37790ca0?auto=format&fit=crop&w=1400&q=60'
+        ],
+        heroTitles: ['Entradas do Palheiro','Sabores do Mar e do Pasto','Sobremesas e Clássicos'],
+        heroSub: ['Comece com os melhores petiscos','Pratos principais robustos e saborosos','Finalize com doçura'],
+        categories: ['Todos','Entradas','Do Mar','Do Pasto','Vegetariano','Sobremesas','Bebidas','Acompanhamentos'],
+        highlights: [],
+        items: [],
+        filtered: [],
+        initGlide(){
+          setTimeout(()=>{ new Glide('.glide', { type: 'carousel', autoplay: 4000, hoverpause: true }).mount() },200)
+          feather.replace()
+          this.seedData()
+          this.filter()
+        },
+        seedData(){
+          // Menu "O Palheiro" (extraído e integrado) — imagens genéricas Unsplash
+          this.items = [
+            // Entradas
+            {id:101,name:'Tábua de Enchidos',desc:'Seleção de enchidos artesanais, pão e azeitonas',price:12.50,photo:'https://tse4.mm.bing.net/th/id/OIP.5gxXLkdIE_LKq1XAYHg6NAHaF7?rs=1&pid=ImgDetMain&o=7&rm=3',tag:'Entradas',time:'Pronta em 10 min',fav:false,pop:90},
+            {id:102,name:'Queijo da Serra',desc:'Queijo amanteigado servido com compota e tostas',price:9.50,photo:'https://tse4.mm.bing.net/th/id/OIP.tbIi5YgWlw2qbtGDUCf9rQHaE8?rs=1&pid=ImgDetMain&o=7&rm=3',tag:'Entradas',time:'5–10 min',fav:false,pop:80},
+            {id:103,name:'Camarão à Guilho',desc:'Camarão salteado com alho, picante e coentros',price:11.00,photo:'https://tse3.mm.bing.net/th/id/OIP.rrVGlsbwsrH-EMi0U8U_3AHaE7?rs=1&pid=ImgDetMain&o=7&rm=3',tag:'Entradas',time:'10–15 min',fav:false,pop:110},
+            {id:104,name:'Gambas à Lavrador',desc:'Gambas no forno com molho aromático',price:13.00,photo:'https://tse4.mm.bing.net/th/id/OIP.Bhiwl-oanJrMUyTcQReZvQHaE7?rs=1&pid=ImgDetMain&o=7&rm=3',tag:'Entradas',time:'12–15 min',fav:false,pop:95},
+
+            // Do Mar
+            {id:201,name:'Polvo à Lagareiro',desc:'Polvo assado com batata ao murro e muito azeite',price:21.50,photo:'https://th.bing.com/th/id/R.8df91e18cd7a76e3bd62bb3896bdecad?rik=vqdLGEWFJ3Ukdw&riu=http%3a%2f%2fcabralesilva.pt%2fwp-content%2fuploads%2f2015%2f12%2fPolvo-1.jpg&ehk=D%2fcrWC8pfrUWggttoCm2jxuGWUMh1HBSN6zn4Nx%2fv2k%3d&risl=&pid=ImgRaw&r=0',tag:'Do Mar',time:'30–40 min',fav:true,pop:180},
+            {id:202,name:'Arroz de Marisco',desc:'Arroz cremoso com camarão, amêijoas e mexilhões',price:22.00,photo:'https://tse1.mm.bing.net/th/id/OIP.7gMXVq5msIsF-cScNfQ28AHaEK?rs=1&pid=ImgDetMain&o=7&rm=3',tag:'Do Mar',time:'30–40 min',fav:false,pop:160},
+            {id:203,name:'Bacalhau à Palmares',desc:'Bacalhau confitado com legumes e batata',price:19.50,photo:'https://assets.afcdn.com/recipe/20170215/2336_w1944h1242c1cx1500cy1000.jpg',tag:'Do Mar',time:'25–35 min',fav:false,pop:140},
+
+            // Do Pasto
+            {id:301,name:'Posta à Mirandesa',desc:'Bife alto da vazia grelhado, servido com batata',price:24.00,photo:'https://feed.continente.pt/media/4fjdeins/posta-mirandesa.jpg?anchor=center&mode=crop&width=826&height=620&rnd=132989837181270000',tag:'Do Pasto',time:'25–35 min',fav:false,pop:200},
+            {id:302,name:'Carne de Porco à Alentejana',desc:'Carne de porco com amêijoas e batata',price:18.00,photo:'https://tse3.mm.bing.net/th/id/OIP.P1xOqZF69HiG-Bw-dzUubgHaFa?rs=1&pid=ImgDetMain&o=7&rm=3',tag:'Do Pasto',time:'20–30 min',fav:false,pop:170},
+            {id:303,name:'Cabrito Assado',desc:'Cabrito no forno, crocante por fora e suculento por dentro',price:23.50,photo:'https://tse1.mm.bing.net/th/id/OIP.hP1GNAdSQsTfY-DkN401XQHaEs?rs=1&pid=ImgDetMain&o=7&rm=3',tag:'Do Pasto',time:'40–50 min',fav:false,pop:120},
+
+            // Vegetarianos
+            {id:401,name:'Nacos de Legumes Grelhados',desc:'Legumes da época grelhados com ervas e queijo feta',price:12.00,photo:'https://th.bing.com/th/id/R.345b31d9ff43da11c52b89168acd8466?rik=9jtueG2f7wJJ%2bg&pid=ImgRaw&r=0',tag:'Vegetariano',time:'15–20 min',fav:false,pop:70},
+            {id:402,name:'Risotto de Cogumelos',desc:'Risotto cremoso com seleção de cogumelos salteados',price:14.50,photo:'https://tse1.mm.bing.net/th/id/OIP.iUrqSy9dnjgxZNxn5Mr9GgHaE8?rs=1&pid=ImgDetMain&o=7&rm=3',tag:'Vegetariano',time:'20–25 min',fav:false,pop:90},
+
+            // Acompanhamentos
+            {id:501,name:'Batata ao Murro',desc:'Batata rústica assada com alho e alecrim',price:4.50,photo:'https://tse2.mm.bing.net/th/id/OIP.PWmMFOflfPz7R2i4CT8vyQHaD-?rs=1&pid=ImgDetMain&o=7&rm=3',tag:'Acompanhamentos',time:'8–12 min',fav:false,pop:60},
+            {id:502,name:'Arroz de Manteiga',desc:'Arroz solto com manteiga e salsa',price:3.50,photo:'https://www.ingredientes.pt/wp-content/uploads/2016/12/arroz-de-salsa.jpg',tag:'Acompanhamentos',time:'8–12 min',fav:false,pop:50},
+
+            // Sobremesas
+            {id:601,name:'Pastel de Nata',desc:'Pastel de nata tradicional com canela',price:2.50,photo:'https://cdn.heelhollandbakt.nl/2023/03/Pastel-de-nata.jpg',tag:'Sobremesas',time:'5–10 min',fav:true,pop:300},
+            {id:602,name:'Serradura',desc:'Camadas de creme e bolacha, textura aveludada',price:4.50,photo:'https://tse1.mm.bing.net/th/id/OIP.mUC9bCq4wtZcFxjs_t84VgHaE5?rs=1&pid=ImgDetMain&o=7&rm=3',tag:'Sobremesas',time:'5–10 min',fav:false,pop:120},
+            {id:603,name:'Mousse de Chocolate',desc:'Mousse leve com chocolate negro',price:5.00,photo:'https://tse2.mm.bing.net/th/id/OIP.RVFSuSo29gx4W2-adCsqnwHaHY?rs=1&pid=ImgDetMain&o=7&rm=3',tag:'Sobremesas',time:'5–10 min',fav:false,pop:140},
+
+            // Bebidas
+            {id:701,name:'Vinho da Casa (tinto)',desc:'Taça de 150ml',price:3.50,photo:'https://tse3.mm.bing.net/th/id/OIP.DECCQlUKimIidauj9TxatAHaE7?rs=1&pid=ImgDetMain&o=7&rm=3',tag:'Bebidas',time:'Imediato',fav:false,pop:160},
+            {id:702,name:'Sumo Natural',desc:'Sumo do dia preparado na hora',price:2.80,photo:'https://tse3.mm.bing.net/th/id/OIP.Z_o3ZxRsdVDmyWyT-PnXLAHaE8?rs=1&pid=ImgDetMain&o=7&rm=3',tag:'Bebidas',time:'Imediato',fav:false,pop:90}
+          ]
+
+          this.highlights = [this.items[4], this.items[12]]
+          this.filtered = JSON.parse(JSON.stringify(this.items))
+        },
+        filter(){
+          let q = this.search.trim().toLowerCase()
+          this.filtered = this.items.filter(i=>{
+            if(this.category!=='Todos' && i.tag!==this.category) return false
+            if(q && !(i.name.toLowerCase().includes(q) || i.desc.toLowerCase().includes(q) || i.tag.toLowerCase().includes(q))) return false
+            return true
+          })
+          this.applySort()
+        },
+        sortBy(s){ this.sort = s; this.applySort() },
+        applySort(){
+          if(this.sort==='popular') this.filtered.sort((a,b)=>b.pop - a.pop)
+          if(this.sort==='price_asc') this.filtered.sort((a,b)=>a.price - b.price)
+          if(this.sort==='price_desc') this.filtered.sort((a,b)=>b.price - a.price)
+        },
+        formatPrice(v){ return new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}).format(v) },
+        openModal(item){ this.modalItem = item; this.modalOpen = true },
+        addToCart(item, e){
+          if(e && e.target){
+            try{
+              let img = (e.target.closest('article')||e.target.closest('div')).querySelector('img')
+              if(img){
+                let flyer = img.cloneNode(); flyer.style.position='fixed'; flyer.style.zIndex=9999; flyer.style.width=img.getBoundingClientRect().width+'px'; flyer.style.left=img.getBoundingClientRect().left+'px'; flyer.style.top=img.getBoundingClientRect().top+'px'; flyer.style.transition='transform 700ms ease, opacity 700ms'; document.body.appendChild(flyer)
+                setTimeout(()=>{ flyer.style.transform = `translate(${window.innerWidth - 120 - img.getBoundingClientRect().left}px, -${img.getBoundingClientRect().top - 40}px) scale(0.2)`; flyer.style.opacity='0.4' },20)
+                setTimeout(()=> flyer.remove(),900)
+              }
+            }catch(e){/* ignore */}
+          }
+
+          let found = this.cart.find(c=>c.id===item.id)
+          if(found){ found.qty += 1 }
+          else { this.cart.push({ ...JSON.parse(JSON.stringify(item)), qty:1 }) }
+          this.updateTotals()
+          this.openCart = true
+        },
+        updateTotals(){ this.subtotal = this.cart.reduce((s,c)=>s + (c.price * c.qty),0) },
+        removeFromCart(idx){ this.cart.splice(idx,1); this.updateTotals() },
+        toggleFav(item){ item.fav = !item.fav },
+        toggleView(){ this.view = this.view=='list' ? 'cards' : 'list' },
+        openGallery(i){ this.currentHero = i; this.galleryOpen = true }
+      }
+    }
+  </script>
+
+</body>
+</html>
